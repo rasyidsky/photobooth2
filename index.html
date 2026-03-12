@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Photobooth e Haniii</title>
+
+<script src="https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.js"></script>
+
+<style>
+body{
+  font-family:Arial, sans-serif;
+  text-align:center;
+  background:linear-gradient(135deg,#ffd6e7,#ffffff,#d6f0ff);
+  padding:20px;
+  margin:0;
+}
+
+video{display:none;}
+
+canvas{
+  width:100%;
+  max-width:420px;
+  aspect-ratio:2/3;
+  background:white;
+  border-radius:30px; /* border-radius foto 30px */
+  border:6px solid white;
+  box-shadow:0 10px 25px rgba(0,0,0,0.3);
+}
+
+#count{
+  font-size:80px;
+  animation:blink 1s infinite;
+}
+
+@keyframes blink{
+  0%{opacity:1; transform:scale(1);}
+  50%{opacity:0.2; transform:scale(1.2);}
+  100%{opacity:1; transform:scale(1);}
+}
+
+/* BUTTON STYLE */
+button{
+  padding:12px 18px;
+  margin:5px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  transition:all .2s ease;
+  font-size:16px;
+}
+
+button:hover{transform:scale(1.07);}
+button:active{transform:scale(.9);}
+.clicked{animation:bounce .3s;}
+@keyframes bounce{
+  0%{transform:scale(1)}
+  50%{transform:scale(1.2)}
+  100%{transform:scale(1)}
+}
+
+/* FLASH */
+#flash{
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background:white;
+  opacity:0;
+  pointer-events:none;
+}
+.flash{animation:flash .4s;}
+@keyframes flash{
+  0%{opacity:1}
+  100%{opacity:0}
+}
+
+.emoji-picker button{
+  font-size:22px;
+  background:white;
+  margin:2px;
+}
+
+/* MEDIA QUERY UNTUK HP */
+@media only screen and (max-width:480px){
+  #count{
+    font-size:60px;
+  }
+  button{
+    font-size:18px;
+    padding:14px 20px;
+  }
+  canvas{
+    max-width:95%;
+    border-width:4px;
+  }
+}
+</style>
+</head>
+
+<body>
+<h2>📸 photobooth by aceed</h2>
+<div id="count"></div>
+<div id="flash"></div>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas" width="420" height="630"></canvas>
+
+<br>
+<button onclick="setMode('single')">Mode 1 Foto</button>
+<button onclick="setMode('strip')">Mode 4 Foto</button>
+<br>
+<button onclick="startBooth()">📸 Ambil Foto</button>
+<button onclick="downloadPhoto()">💾 Download</button>
+<button onclick="createGIF()">🎞 Buat GIF</button>
+
+<h3>warna frame </h3>
+<button onclick="setFrame('white')">White</button>
+<button onclick="setFrame('pink')">Pink</button>
+<button onclick="setFrame('blue')">Blue</button>
+<button onclick="setFrame('green')">Hijau</button>
+
+<h3>Frame Lucu</h3>
+<button onclick="setCuteFrame('heart')">❤️ Heart</button>
+<button onclick="setCuteFrame('couple')">💑 Couple</button>
+<button onclick="setCuteFrame('birthday')">🎂 Birthday</button>
+
+<h3>Sticker Emoji</h3>
+<div class="emoji-picker">
+<button onclick="setSticker('❤️')">❤️</button>
+<button onclick="setSticker('😂')">😂</button>
+<button onclick="setSticker('✨')">✨</button>
+<button onclick="setSticker('🌸')">🌸</button>
+<button onclick="setSticker('😎')">😎</button>
+<button onclick="setSticker('🐰')">🐰</button>
+</div>
+
+<audio id="clickSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_0a4c0a3f54.mp3"></audio>
+<div id="gifResult"></div>
+
+<script>
+const video=document.getElementById("video")
+const canvas=document.getElementById("canvas")
+const ctx=canvas.getContext("2d")
+const countText=document.getElementById("count")
+const clickSound=document.getElementById("clickSound")
+const flash=document.getElementById("flash")
+
+let shots=[]
+let sticker=""
+let mode="strip"
+let frameColor="white"
+let cuteFrame="none"
+
+const captions=[
+"🗣️ nxjsaxusbux😆",
+"🗣️ duhhh bidadari dari mana nih ✨",
+"🗣️ ihhhh cantik banget cwe aku📸",
+"🗣️ akkkkk ngga tau mau bilang apalagi 💅",
+"🗣️ Bojo ne sopo ki ayu menn😎",
+"🗣️ wilihhh jiakhhhh 🐣",
+"🗣️ jangan senyum senyum sendiri ntar atuh🙂"
+]
+
+async function initCamera(){
+  const stream=await navigator.mediaDevices.getUserMedia({video:true})
+  video.srcObject=stream
+}
+
+function setMode(m){mode=m}
+function setFrame(f){frameColor=f}
+function setSticker(e){sticker=e}
+function setCuteFrame(f){cuteFrame=f}
+
+async function startBooth(){
+  shots=[]
+  let total=mode==="single"?1:4
+  for(let i=0;i<total;i++){
+    await countdown()
+    capture()
+  }
+  renderPhoto()
+}
+
+function countdown(){
+  return new Promise(resolve=>{
+    let n=3
+    countText.innerText=n
+    const interval=setInterval(()=>{
+      n--
+      if(n>0){countText.innerText=n}else{
+        clearInterval(interval)
+        countText.innerText=""
+        resolve()
+      }
+    },1000)
+  })
+}
+
+function cameraFlash(){
+  flash.classList.add("flash")
+  setTimeout(()=>{flash.classList.remove("flash")},400)
+}
+
+function capture(){
+  cameraFlash()
+  clickSound.currentTime=0
+  clickSound.play()
+  if(navigator.vibrate){navigator.vibrate(60)}
+
+  const temp=document.createElement("canvas")
+  temp.width=300
+  temp.height=300
+  const t=temp.getContext("2d")
+  t.drawImage(video,0,0,300,300)
+  shots.push(temp)
+}
+
+function drawCuteFrame(){
+  ctx.textAlign="center"
+  if(cuteFrame==="heart"){ctx.font="30px Arial"; ctx.fillText("❤️ ❤️ ❤️",210,25)}
+  if(cuteFrame==="couple"){ctx.font="30px Arial"; ctx.fillText("💑 Love Moment 💑",210,25)}
+  if(cuteFrame==="birthday"){ctx.font="30px Arial"; ctx.fillText("🎂 Happy Birthday 🎉",210,25)}
+}
+
+function renderPhoto(){
+  ctx.fillStyle=frameColor==="white"? "#ffffff" :
+                frameColor==="pink"? "#ffd6e7" :
+                frameColor==="blue"? "#d6f0ff" :
+                frameColor==="green"? "#d4ffd6" : "#ffffff"
+  ctx.fillRect(0,0,420,630)
+
+  drawCuteFrame()
+
+  ctx.save()
+  // rounded clip 30px
+  const r=30
+  ctx.beginPath()
+  ctx.moveTo(60+r,120)
+  ctx.lineTo(360-r,120)
+  ctx.quadraticCurveTo(360,120,360,120+r)
+  ctx.lineTo(360,420-r)
+  ctx.quadraticCurveTo(360,420,360-r,420)
+  ctx.lineTo(60+r,420)
+  ctx.quadraticCurveTo(60,420,60,420-r)
+  ctx.lineTo(60,120+r)
+  ctx.quadraticCurveTo(60,120,60+r,120)
+  ctx.closePath()
+  ctx.clip()
+
+  if(mode==="single"){
+    ctx.drawImage(shots[0],60,120,300,300)
+  } else {
+    shots.forEach((img,i)=>{
+      ctx.drawImage(img,60,40+i*140,300,130)
+    })
+  }
+  ctx.restore()
+
+  const cap=captions[Math.floor(Math.random()*captions.length)]
+  ctx.fillStyle="black"
+  ctx.font="18px Arial"
+  ctx.textAlign="center"
+  ctx.fillText(cap,210,580)
+
+  const date=new Date().toLocaleDateString()
+  ctx.font="14px Arial"
+  ctx.fillText(date,210,605)
+
+  if(sticker){
+    ctx.font="45px Arial"
+    ctx.fillText(sticker,360,70)
+  }
+}
+
+function downloadPhoto(){
+  const link=document.createElement("a")
+  link.download="photobooth.png"
+  link.href=canvas.toDataURL()
+  link.click()
+}
+
+function createGIF(){
+  if(shots.length===0){alert("ambil foto dulu");return}
+  const gif=new GIF({workers:2,quality:10})
+  shots.forEach(frame=>{
+    gif.addFrame(frame,{delay:500})
+  })
+  gif.on("finished",function(blob){
+    const url=URL.createObjectURL(blob)
+    const img=document.createElement("img")
+    img.src=url
+    img.style.width="200px"
+    document.getElementById("gifResult").innerHTML=""
+    document.getElementById("gifResult").appendChild(img)
+  })
+  gif.render()
+}
+
+/* BUTTON ANIMATION */
+const buttons=document.querySelectorAll("button")
+buttons.forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    btn.classList.add("clicked")
+    setTimeout(()=>{btn.classList.remove("clicked")},300)
+  })
+})
+
+initCamera()
+</script>
+
+</body>
+</html>
